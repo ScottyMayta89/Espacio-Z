@@ -7,6 +7,10 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 #game-container {
   width: 100vw;
   height: 100vh;
@@ -14,4 +18,127 @@ body {
 
 #game-container canvas {
   display: block;
+}
+
+/* ---------- Pantalla de inicio ---------- */
+#start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 24px 16px;
+  background: #03040c;
+  color: #ffffff;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.start-panel {
+  width: 100%;
+  max-width: 960px;
+}
+
+.start-panel h1 {
+  margin: 0 0 4px;
+  text-align: center;
+  color: #66e0ff;
+  font-size: 40px;
+}
+
+.intro {
+  margin: 0 0 20px;
+  text-align: center;
+  color: #9fd8ff;
+}
+
+.team-field {
+  display: block;
+  margin-bottom: 16px;
+  font-weight: bold;
+}
+
+.team-field input,
+.crew-form input,
+.crew-form select {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid #2a5aa8;
+  border-radius: 8px;
+  background: #03040c;
+  color: #ffffff;
+  font-size: 15px;
+}
+
+.team-field input {
+  max-width: 420px;
+}
+
+.team-field input:focus,
+.crew-form input:focus,
+.crew-form select:focus {
+  outline: 2px solid #66e0ff;
+  outline-offset: 1px;
+}
+
+.crew-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.crew-form {
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 2px solid #66e0ff;
+  border-radius: 12px;
+  background: #0b1738;
+}
+
+.crew-form legend {
+  padding: 0 6px;
+  color: #66e0ff;
+  font-weight: bold;
+}
+
+.crew-form label {
+  display: block;
+  margin: 8px 0;
+  color: #9fd8ff;
+  font-size: 14px;
+}
+
+.crew-form .age-label input {
+  display: inline-block;
+  width: 90px;
+  margin: 0 6px;
+  vertical-align: middle;
+}
+
+#start-error {
+  min-height: 22px;
+  margin: 14px 0 0;
+  text-align: center;
+  color: #ff8a8a;
+}
+
+#start-submit {
+  display: block;
+  margin: 8px auto 0;
+  padding: 12px 28px;
+  border: none;
+  border-radius: 12px;
+  background: #66e0ff;
+  color: #03040c;
+  font-size: 20px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+#start-submit:hover {
+  background: #9ff6ff;
 }

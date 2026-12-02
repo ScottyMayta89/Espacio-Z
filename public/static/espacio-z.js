@@ -1,10 +1,14 @@
 // Espacio Z - juego de entrenamiento espacial (Phaser 3)
 // Sin teclas de flecha: todo se controla con los botones de la parte inferior.
+// Antes de jugar, un formulario HTML (pantalla de inicio) crea el equipo y la tripulación.
 
 const GAME_W = 800;
 const GAME_H = 600;
-const PLAY_TOP = 0;
-const PLAY_BOTTOM = 468;      // zona de vuelo
+const CARD_TOP = 8;           // tarjetas de tripulación (parte superior)
+const CARD_H = 96;
+const CARD_GAP = 8;
+const PLAY_TOP = 112;         // zona de vuelo empieza debajo de las tarjetas
+const PLAY_BOTTOM = 468;      // zona de vuelo termina encima de los botones
 const STEP = 70;              // distancia por clic
 const SHIP_MARGIN = 40;
 const RING_COUNT = 5;
@@ -21,6 +25,14 @@ const COMMANDS = [
   { es: 'derecha',   en: 'right',  action: 'right' },
   { es: 'gira',      en: 'turn',   action: 'turn' }
 ];
+
+// Roles de la tripulación y color de cada uno en la tarjeta
+const ROLES = ['piloto', 'cañonero', 'ingeniero'];
+const ROLE_COLORS = {
+  'piloto': 0x66e0ff,
+  'cañonero': 0xff9a3c,
+  'ingeniero': 0x9fffb0
+};
 
 function shuffle(array) {
   // Fisher-Yates
@@ -43,6 +55,7 @@ class EspacioZScene extends Phaser.Scene {
     this.rings = [];
 
     this.createBackground();
+    this.createCrewCards();
     this.createShip();
     this.createRings();
     this.createHud();
@@ -66,6 +79,46 @@ class EspacioZScene extends Phaser.Scene {
       star.speed = size * 6;   // las estrellas grandes se ven más cercanas
       this.stars.push(star);
     }
+  }
+
+  // ---------- Tarjetas de identificación de la tripulación ----------
+  createCrewCards() {
+    const crew = this.registry.get('crew') || [];
+    const count = crew.length;
+    if (count === 0) return;
+
+    const w = (GAME_W - CARD_GAP * (count + 1)) / count;
+
+    crew.forEach((member, i) => {
+      const x = CARD_GAP + i * (w + CARD_GAP);
+      const y = CARD_TOP;
+      const color = ROLE_COLORS[member.role] || COLOR_CYAN;
+
+      const g = this.add.graphics().setDepth(15);
+      g.fillStyle(0x0b1738, 0.95);
+      g.fillRoundedRect(x, y, w, CARD_H, 12);
+      g.fillStyle(color, 1);
+      g.fillRoundedRect(x, y, 8, CARD_H, { tl: 12, bl: 12, tr: 0, br: 0 });
+      g.lineStyle(2, color, 1);
+      g.strokeRoundedRect(x, y, w, CARD_H, 12);
+
+      const lines = [
+        ['Me llamo', member.name],
+        ['Soy el/la', member.role],
+        ['Tengo', `${member.age} años`],
+        ['Soy de', member.hometown]
+      ];
+
+      lines.forEach(([label, value], row) => {
+        const ly = y + 12 + row * 20;
+        const labelText = this.add.text(x + 18, ly, label, {
+          fontFamily: FONT, fontSize: '14px', color: '#66e0ff'
+        }).setDepth(16);
+        this.add.text(labelText.x + labelText.width + 6, ly, value, {
+          fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
+        }).setDepth(16);
+      });
+    });
   }
 
   // ---------- Nave ----------
@@ -97,7 +150,7 @@ class EspacioZScene extends Phaser.Scene {
     while (placed.length < RING_COUNT && attempts < 5000) {
       attempts++;
       const x = Phaser.Math.Between(70, GAME_W - 70);
-      const y = Phaser.Math.Between(70, PLAY_BOTTOM - 70);
+      const y = Phaser.Math.Between(PLAY_TOP + 70, PLAY_BOTTOM - 70);
       const farFromShip = Phaser.Math.Distance.Between(x, y, this.shipStartX, this.shipStartY) > 150;
       const farFromRings = placed.every(p => Phaser.Math.Distance.Between(x, y, p.x, p.y) > 130);
       if (farFromShip && farFromRings) placed.push({ x, y });
@@ -128,14 +181,23 @@ class EspacioZScene extends Phaser.Scene {
 
   // ---------- HUD ----------
   createHud() {
-    this.counterText = this.add.text(16, 12, '', {
+    const hudY = PLAY_TOP + 6;
+
+    this.counterText = this.add.text(16, hudY, '', {
       fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff'
     }).setDepth(20);
     this.updateCounter();
 
-    this.add.text(GAME_W / 2, 14, 'Vuela a través de los 5 anillos brillantes', {
-      fontFamily: FONT, fontSize: '16px', color: '#9fd8ff'
+    this.add.text(GAME_W / 2, hudY + 4, 'Vuela a través de los 5 anillos brillantes', {
+      fontFamily: FONT, fontSize: '15px', color: '#9fd8ff'
     }).setOrigin(0.5, 0).setDepth(20);
+
+    const teamName = this.registry.get('teamName');
+    if (teamName) {
+      this.add.text(GAME_W - 16, hudY + 4, `Equipo: ${teamName}`, {
+        fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
+      }).setOrigin(1, 0).setDepth(20);
+    }
   }
 
   updateCounter() {
@@ -294,15 +356,71 @@ class EspacioZScene extends Phaser.Scene {
   }
 }
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: 'game-container',
-  width: GAME_W,
-  height: GAME_H,
-  backgroundColor: '#03040c',
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH
-  },
-  scene: [EspacioZScene]
-});
+// ---------- Pantalla de inicio: formulario del equipo ----------
+let game = null;
+
+function startGame(teamName, crew) {
+  document.getElementById('start-screen').hidden = true;
+
+  game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: 'game-container',
+    width: GAME_W,
+    height: GAME_H,
+    backgroundColor: '#03040c',
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    scene: [EspacioZScene]
+  });
+
+  // Datos del equipo disponibles para la escena al crearse
+  game.registry.set('teamName', teamName);
+  game.registry.set('crew', crew);
+}
+
+function readCrewForm(form) {
+  const errors = [];
+  const teamName = form.elements.teamName.value.trim();
+  if (!teamName) errors.push('Escribe el nombre del equipo');
+
+  const crew = [1, 2, 3].map((n) => {
+    const name = form.elements[`name${n}`].value.trim();
+    const role = form.elements[`role${n}`].value;
+    const ageRaw = form.elements[`age${n}`].value.trim();
+    const age = Number(ageRaw);
+    const hometown = form.elements[`town${n}`].value.trim();
+
+    if (!name) errors.push(`Tripulante ${n}: escribe el nombre`);
+    if (!ROLES.includes(role)) errors.push(`Tripulante ${n}: elige un rol`);
+    if (!ageRaw || !Number.isInteger(age) || age < 1 || age > 120) {
+      errors.push(`Tripulante ${n}: escribe una edad válida (1-120)`);
+    }
+    if (!hometown) errors.push(`Tripulante ${n}: escribe la ciudad de origen`);
+
+    return { name, role, age, hometown };
+  });
+
+  return { teamName, crew, errors };
+}
+
+function setupStartScreen() {
+  const form = document.getElementById('start-form');
+  const errorBox = document.getElementById('start-error');
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (game) return;
+
+    const { teamName, crew, errors } = readCrewForm(form);
+    if (errors.length > 0) {
+      errorBox.textContent = errors.join('. ') + '.';
+      return;
+    }
+    errorBox.textContent = '';
+    startGame(teamName, crew);
+  });
+}
+
+setupStartScreen();
