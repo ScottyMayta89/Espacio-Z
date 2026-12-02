@@ -1,4 +1,6 @@
 // Espacio Z - juego de entrenamiento espacial (Phaser 3)
+// Misión 1: Entrenamiento de anillos (con pistas en inglés bajo cada botón).
+// Misión 2: Lluvia de asteroides (escudos, láser y puntos; sin pistas en inglés).
 // Sin teclas de flecha: todo se controla con los botones de la parte inferior.
 // Antes de jugar, un formulario HTML (pantalla de inicio) crea el equipo y la tripulación.
 
@@ -17,13 +19,31 @@ const RING_HIT = 36;          // distancia del centro de la nave para atravesar 
 const COLOR_CYAN = 0x66e0ff;
 const FONT = 'Arial, Helvetica, sans-serif';
 
+// Misión 2
+const SHIELDS_MAX = 3;
+const SHIELD_X0 = GAME_W / 2 + 12;   // inicio de los iconos de escudo en la barra superior
+const ASTEROID_POINTS = 100;
+const LASER_SPEED = 900;      // px por segundo
+const LASER_COOLDOWN = 300;   // ms entre disparos
+const SHIP_HIT_RADIUS = 16;
+const INVULN_MS = 1500;       // tiempo sin daño tras recibir un impacto
+
 // Palabras en español, significado en inglés y acción asociada
-const COMMANDS = [
+const MOVE_COMMANDS = [
   { es: 'arriba',    en: 'up',     action: 'up' },
   { es: 'abajo',     en: 'down',   action: 'down' },
   { es: 'izquierda', en: 'left',   action: 'left' },
   { es: 'derecha',   en: 'right',  action: 'right' },
   { es: 'gira',      en: 'turn',   action: 'turn' }
+];
+
+// Misión 1: solo movimiento, con pistas en inglés
+const MISSION1_COMMANDS = MOVE_COMMANDS;
+
+// Misión 2: movimiento + disparar, sin pistas en inglés
+const MISSION2_COMMANDS = [
+  ...MOVE_COMMANDS.map(c => ({ es: c.es, action: c.action })),
+  { es: 'disparar', action: 'fire' }
 ];
 
 // Roles de la tripulación y color de cada uno en la tarjeta
@@ -50,17 +70,30 @@ class EspacioZScene extends Phaser.Scene {
   }
 
   create() {
+    this.mission = this.registry.get('mission') || 1;
     this.done = false;
+    this.over = false;
     this.collected = 0;
     this.rings = [];
+
+    // Estado de la misión 2
+    this.asteroids = [];
+    this.bullets = [];
+    this.score = 0;
+    this.shields = SHIELDS_MAX;
+    this.invulnUntil = 0;
+    this.lastFire = -Infinity;
+    this.elapsed = 0;
+    this.spawnTimer = 1000;
 
     this.createBackground();
     this.createCrewCards();
     this.createShip();
-    this.createRings();
+    if (this.mission === 1) this.createRings();
     this.createHud();
     this.createButtons();
-    this.createCompletionUI();
+    this.createEndUI();
+    if (this.mission === 2) this.createIntroBanner();
   }
 
   // ---------- Fondo: campo de estrellas ----------
@@ -143,7 +176,7 @@ class EspacioZScene extends Phaser.Scene {
     this.flameTimer = 0;
   }
 
-  // ---------- Anillos brillantes ----------
+  // ---------- Anillos brillantes (misión 1) ----------
   createRings() {
     const placed = [];
     let attempts = 0;
@@ -183,14 +216,28 @@ class EspacioZScene extends Phaser.Scene {
   createHud() {
     const hudY = PLAY_TOP + 6;
 
-    this.counterText = this.add.text(16, hudY, '', {
-      fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff'
-    }).setDepth(20);
-    this.updateCounter();
+    if (this.mission === 1) {
+      this.counterText = this.add.text(16, hudY, '', {
+        fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff'
+      }).setDepth(20);
+      this.updateCounter();
 
-    this.add.text(GAME_W / 2, hudY + 4, 'Vuela a través de los 5 anillos brillantes', {
-      fontFamily: FONT, fontSize: '15px', color: '#9fd8ff'
-    }).setOrigin(0.5, 0).setDepth(20);
+      this.add.text(GAME_W / 2, hudY + 4, 'Vuela a través de los 5 anillos brillantes', {
+        fontFamily: FONT, fontSize: '15px', color: '#9fd8ff'
+      }).setOrigin(0.5, 0).setDepth(20);
+    } else {
+      this.scoreText = this.add.text(16, hudY, '', {
+        fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff'
+      }).setDepth(20);
+      this.updateScore();
+
+      this.add.text(SHIELD_X0 - 8, hudY + 12, 'Escudos', {
+        fontFamily: FONT, fontSize: '15px', color: '#9fd8ff'
+      }).setOrigin(1, 0.5).setDepth(20);
+
+      this.shieldGfx = this.add.graphics().setDepth(20);
+      this.drawShields();
+    }
 
     const teamName = this.registry.get('teamName');
     if (teamName) {
@@ -204,20 +251,46 @@ class EspacioZScene extends Phaser.Scene {
     this.counterText.setText(`Anillos: ${this.collected} / ${RING_COUNT}`);
   }
 
+  updateScore() {
+    this.scoreText.setText(`Puntos: ${this.score}`);
+  }
+
+  // Iconos de escudo: activos en cian, perdidos en gris
+  drawShields() {
+    const g = this.shieldGfx;
+    const cy = PLAY_TOP + 12 + 6;
+    g.clear();
+    for (let i = 0; i < SHIELDS_MAX; i++) {
+      const cx = SHIELD_X0 + 11 + i * 34;
+      if (i < this.shields) {
+        g.fillStyle(COLOR_CYAN, 0.35);
+        g.fillCircle(cx, cy, 11);
+        g.lineStyle(3, COLOR_CYAN, 1);
+        g.strokeCircle(cx, cy, 11);
+      } else {
+        g.lineStyle(2, 0x444c66, 1);
+        g.strokeCircle(cx, cy, 11);
+      }
+    }
+  }
+
   // ---------- Botones inferiores ----------
   createButtons() {
-    const count = COMMANDS.length;
+    const commands = this.mission === 1 ? MISSION1_COMMANDS : MISSION2_COMMANDS;
+    const count = commands.length;
     const gap = 10;
     const btnW = (GAME_W - gap * (count + 1)) / count;
     const btnH = 100;
     const btnY = 530;
+    const wordSize = count > 5 ? '20px' : '28px';
 
     // Orden aleatorio cada vez que comienza el juego
-    const order = shuffle(COMMANDS);
+    const order = shuffle(commands);
 
     order.forEach((cmd, i) => {
       const x = gap + btnW / 2 + i * (btnW + gap);
       const container = this.add.container(x, btnY).setDepth(30);
+      const hasHint = this.mission === 1 && Boolean(cmd.en);
 
       const bg = this.add.graphics();
       const drawBg = (fill, alpha) => {
@@ -229,15 +302,19 @@ class EspacioZScene extends Phaser.Scene {
       };
       drawBg(0x12224a, 0.95);
 
-      const esText = this.add.text(0, -12, cmd.es, {
-        fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff'
+      const esText = this.add.text(0, hasHint ? -12 : 0, cmd.es, {
+        fontFamily: FONT, fontSize: wordSize, fontStyle: 'bold', color: '#ffffff'
       }).setOrigin(0.5);
+      container.add([bg, esText]);
 
-      const enText = this.add.text(0, 24, cmd.en, {
-        fontFamily: FONT, fontSize: '14px', color: '#9fd8ff'
-      }).setOrigin(0.5);
+      // Pista en inglés: solo en la misión 1
+      if (hasHint) {
+        const enText = this.add.text(0, 24, cmd.en, {
+          fontFamily: FONT, fontSize: '14px', color: '#9fd8ff'
+        }).setOrigin(0.5);
+        container.add(enText);
+      }
 
-      container.add([bg, esText, enText]);
       container.setSize(btnW, btnH);
       container.setInteractive(
         new Phaser.Geom.Rectangle(-btnW / 2, -btnH / 2, btnW, btnH),
@@ -257,6 +334,10 @@ class EspacioZScene extends Phaser.Scene {
 
   // ---------- Acciones ----------
   runCommand(action) {
+    if (action === 'fire') {
+      this.fireLaser();
+      return;
+    }
     switch (action) {
       case 'up':    this.targetY -= STEP; break;
       case 'down':  this.targetY += STEP; break;
@@ -268,8 +349,8 @@ class EspacioZScene extends Phaser.Scene {
     this.targetY = Phaser.Math.Clamp(this.targetY, PLAY_TOP + SHIP_MARGIN, PLAY_BOTTOM - SHIP_MARGIN);
   }
 
-  // ---------- Pantalla de entrenamiento completo ----------
-  createCompletionUI() {
+  // ---------- Pantallas de fin (misión 1: completa; misión 2: escudos agotados) ----------
+  createEndUI() {
     this.completeTitle = this.add.text(GAME_W / 2, 200, '¡Entrenamiento completo!', {
       fontFamily: FONT, fontSize: '46px', fontStyle: 'bold', color: '#ffffff',
       stroke: '#00c8ff', strokeThickness: 6
@@ -285,16 +366,223 @@ class EspacioZScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(40).setVisible(false);
     this.replayBtn.setInteractive({ useHandCursor: true });
     this.replayBtn.on('pointerdown', () => this.scene.restart());
+
+    this.nextBtn = this.add.text(GAME_W / 2, 390, 'Siguiente: Misión 2 · Lluvia de asteroides', {
+      fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#03040c',
+      backgroundColor: '#ffb84d', padding: { x: 18, y: 8 }
+    }).setOrigin(0.5).setDepth(40).setVisible(false);
+    this.nextBtn.setInteractive({ useHandCursor: true });
+    this.nextBtn.on('pointerdown', () => {
+      this.registry.set('mission', 2);
+      this.scene.restart();
+    });
+
+    this.overTitle = this.add.text(GAME_W / 2, 200, '¡Escudos agotados!', {
+      fontFamily: FONT, fontSize: '46px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#ff3b5c', strokeThickness: 6
+    }).setOrigin(0.5).setDepth(40).setAlpha(0).setVisible(false);
+
+    this.overSub = this.add.text(GAME_W / 2, 265, '', {
+      fontFamily: FONT, fontSize: '22px', color: '#ffd0dc'
+    }).setOrigin(0.5).setDepth(40).setAlpha(0).setVisible(false);
+
+    this.overBtn = this.add.text(GAME_W / 2, 330, 'Jugar de nuevo', {
+      fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#03040c',
+      backgroundColor: '#66e0ff', padding: { x: 18, y: 8 }
+    }).setOrigin(0.5).setDepth(40).setVisible(false);
+    this.overBtn.setInteractive({ useHandCursor: true });
+    this.overBtn.on('pointerdown', () => this.scene.restart());
   }
 
   showCompletion() {
     this.done = true;
     [this.completeTitle, this.completeSub].forEach(t => t.setVisible(true));
     this.replayBtn.setVisible(true);
+    this.nextBtn.setVisible(true);
     this.tweens.add({ targets: [this.completeTitle, this.completeSub], alpha: 1, duration: 600 });
     this.tweens.add({
       targets: this.completeTitle, scale: { from: 0.6, to: 1 }, duration: 600, ease: 'Back.easeOut'
     });
+  }
+
+  gameOver() {
+    this.over = true;
+    this.overSub.setText(`Puntuación final: ${this.score}`);
+    [this.overTitle, this.overSub, this.overBtn].forEach(t => t.setVisible(true));
+    this.tweens.add({ targets: [this.overTitle, this.overSub], alpha: 1, duration: 500 });
+  }
+
+  createIntroBanner() {
+    const banner = this.add.text(GAME_W / 2, 250, 'Misión 2: Lluvia de asteroides', {
+      fontFamily: FONT, fontSize: '34px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#ff5a7a', strokeThickness: 5
+    }).setOrigin(0.5).setDepth(35);
+    this.tweens.add({
+      targets: banner, alpha: 0, delay: 1800, duration: 700, onComplete: () => banner.destroy()
+    });
+  }
+
+  // ---------- Misión 2: asteroides, láser y escudos ----------
+  spawnAsteroid() {
+    const r = Phaser.Math.Between(16, 30);
+    const x = Phaser.Math.Between(r + 10, GAME_W - r - 10);
+    const y = PLAY_TOP + 24;
+
+    // Forma irregular con polígono simple
+    const n = Phaser.Math.Between(7, 10);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2;
+      const rad = r * Phaser.Math.FloatBetween(0.72, 1);
+      pts.push(Math.cos(ang) * rad, Math.sin(ang) * rad);
+    }
+
+    const shape = this.add.polygon(x, y, pts, 0x6b6258, 1).setDepth(3);
+    shape.setStrokeStyle(2, 0xb3a895, 1);
+    shape.alpha = 0;
+    this.tweens.add({ targets: shape, alpha: 1, duration: 250 });
+
+    this.asteroids.push({
+      shape,
+      r,
+      dead: false,
+      speed: Phaser.Math.Between(70, 110),
+      spin: Phaser.Math.FloatBetween(-1.5, 1.5)
+    });
+  }
+
+  fireLaser() {
+    if (this.over || this.mission !== 2) return;
+    const now = this.time.now;
+    if (now - this.lastFire < LASER_COOLDOWN) return;
+    this.lastFire = now;
+
+    // Dirección hacia donde apunta la nave (0 = arriba)
+    const dx = Math.sin(this.ship.rotation);
+    const dy = -Math.cos(this.ship.rotation);
+    this.bullets.push({
+      x: this.ship.x + dx * 26,
+      y: this.ship.y + dy * 26,
+      dx,
+      dy,
+      dead: false,
+      gfx: this.add.graphics().setDepth(4)
+    });
+  }
+
+  destroyAsteroid(a, byLaser) {
+    a.dead = true;
+    this.explode(a.shape.x, a.shape.y, a.r);
+    this.tweens.add({
+      targets: a.shape, alpha: 0, scale: 1.3, duration: 200,
+      onComplete: () => a.shape.destroy()
+    });
+
+    if (byLaser) {
+      this.score += ASTEROID_POINTS;
+      this.updateScore();
+      this.popup(a.shape.x, a.shape.y, `+${ASTEROID_POINTS}`, '#9fffb0');
+    }
+  }
+
+  // Asteroide que sale por abajo: se quita sin puntos ni daño
+  removeAsteroid(a) {
+    a.dead = true;
+    a.shape.destroy();
+  }
+
+  hitShip(a) {
+    this.destroyAsteroid(a, false);
+    this.shields--;
+    this.drawShields();
+    this.invulnUntil = this.time.now + INVULN_MS;
+    this.cameras.main.shake(250, 0.01);
+    this.cameras.main.flash(200, 255, 60, 60);
+    if (this.shields <= 0) this.gameOver();
+  }
+
+  explode(x, y, r) {
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const p = this.add.circle(x, y, 3, 0xffb07a, 1).setDepth(6);
+      this.tweens.add({
+        targets: p,
+        x: x + Math.cos(ang) * r * 1.6,
+        y: y + Math.sin(ang) * r * 1.6,
+        alpha: 0,
+        scale: 0.2,
+        duration: 450,
+        onComplete: () => p.destroy()
+      });
+    }
+  }
+
+  popup(x, y, text, color) {
+    const t = this.add.text(x, y, text, {
+      fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color
+    }).setOrigin(0.5).setDepth(25);
+    this.tweens.add({ targets: t, y: y - 40, alpha: 0, duration: 700, onComplete: () => t.destroy() });
+  }
+
+  updateMission2(time, delta) {
+    const dt = delta / 1000;
+
+    // Generación de asteroides: más frecuentes con el tiempo
+    if (!this.over) {
+      this.elapsed += dt;
+      this.spawnTimer -= delta;
+      if (this.spawnTimer <= 0) {
+        this.spawnAsteroid();
+        this.spawnTimer = Math.max(450, 1200 - this.elapsed * 6);
+      }
+    }
+
+    // Asteroides: caen y se desvían hacia la nave
+    const speedBoost = Math.min(this.elapsed * 2, 70);
+    this.asteroids.forEach((a) => {
+      if (a.dead) return;
+      const vx = Phaser.Math.Clamp((this.ship.x - a.shape.x) * 0.6, -100, 100);
+      a.shape.x += vx * dt;
+      a.shape.y += (a.speed + speedBoost) * dt;
+      a.shape.rotation += a.spin * dt;
+
+      if (a.shape.y > PLAY_BOTTOM + 30) {
+        this.removeAsteroid(a);
+      } else if (!this.over && time >= this.invulnUntil &&
+        Phaser.Math.Distance.Between(this.ship.x, this.ship.y, a.shape.x, a.shape.y) < a.r * 0.8 + SHIP_HIT_RADIUS) {
+        this.hitShip(a);
+      }
+    });
+
+    // Láseres: avanzan y comprueban impactos
+    this.bullets.forEach((b) => {
+      if (b.dead) return;
+      b.x += b.dx * LASER_SPEED * dt;
+      b.y += b.dy * LASER_SPEED * dt;
+
+      b.gfx.clear();
+      b.gfx.lineStyle(8, 0xff5a7a, 0.3);
+      b.gfx.lineBetween(b.x, b.y, b.x - b.dx * 16, b.y - b.dy * 16);
+      b.gfx.lineStyle(3, 0xffd0dc, 1);
+      b.gfx.lineBetween(b.x, b.y, b.x - b.dx * 16, b.y - b.dy * 16);
+
+      if (b.x < 0 || b.x > GAME_W || b.y < 0 || b.y > GAME_H) {
+        b.dead = true;
+        b.gfx.destroy();
+        return;
+      }
+
+      const hit = this.asteroids.find(a => !a.dead &&
+        Phaser.Math.Distance.Between(b.x, b.y, a.shape.x, a.shape.y) < a.r);
+      if (hit) {
+        b.dead = true;
+        b.gfx.destroy();
+        this.destroyAsteroid(hit, true);
+      }
+    });
+
+    this.bullets = this.bullets.filter(b => !b.dead);
+    this.asteroids = this.asteroids.filter(a => !a.dead);
   }
 
   // ---------- Bucle principal ----------
@@ -320,8 +608,15 @@ class EspacioZScene extends Phaser.Scene {
     this.shipFlame.setVisible(this.flameTimer > 0);
     this.shipFlame.scaleY = 0.8 + Math.random() * 0.6;
 
-    // Detección de anillos atravesados
-    if (!this.done) {
+    // Nave parpadeando tras recibir un impacto
+    if (this.mission === 2) {
+      const blinking = time < this.invulnUntil;
+      this.ship.alpha = blinking && Math.floor(time / 100) % 2 === 0 ? 0.3 : 1;
+      this.updateMission2(time, delta);
+    }
+
+    // Detección de anillos atravesados (misión 1)
+    if (this.mission === 1 && !this.done) {
       this.rings.forEach(r => {
         if (r.collected) return;
         const d = Phaser.Math.Distance.Between(this.ship.x, this.ship.y, r.x, r.y);
@@ -375,9 +670,10 @@ function startGame(teamName, crew) {
     scene: [EspacioZScene]
   });
 
-  // Datos del equipo disponibles para la escena al crearse
+  // Datos del equipo y misión actual disponibles para la escena al crearse
   game.registry.set('teamName', teamName);
   game.registry.set('crew', crew);
+  game.registry.set('mission', 1);
 }
 
 function readCrewForm(form) {
