@@ -6,7 +6,13 @@ const app = new Hono()
 app.use(renderer)
 
 app.get('/', (c) => {
-  return c.render(<h1>Hello!</h1>)
+  return c.render(
+    <>
+      <div id="game-container"></div>
+      <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+      <script src="/static/espacio-z.js"></script>
+    </>
+  )
 })
 
 export default app

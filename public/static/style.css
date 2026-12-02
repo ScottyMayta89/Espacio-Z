@@ -1,1 +1,17 @@
-h1 { font-family: Arial, Helvetica, sans-serif; }
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: #03040c;
+  overflow: hidden;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+#game-container {
+  width: 100vw;
+  height: 100vh;
+}
+
+#game-container canvas {
+  display: block;
+}
