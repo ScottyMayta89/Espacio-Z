@@ -63,8 +63,9 @@ app.get('/', (c) => {
       </section>
 
       <div id="game-container"></div>
-      <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+      <script src="/static/phaser.min.js"></script>
       <script src="/static/espacio-z.js"></script>
+      <script src="/static/start-screen.js"></script>
     </>
   )
 })

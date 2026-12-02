@@ -651,11 +651,14 @@ class EspacioZScene extends Phaser.Scene {
   }
 }
 
-// ---------- Pantalla de inicio: formulario del equipo ----------
+// ---------- Arranque del juego (llamado desde start-screen.js) ----------
 let game = null;
 
-function startGame(teamName, crew) {
-  document.getElementById('start-screen').hidden = true;
+function startEspacioZ(teamName, crew) {
+  if (game) return;
+  if (typeof Phaser === 'undefined') {
+    throw new Error('Phaser no está cargado');
+  }
 
   game = new Phaser.Game({
     type: Phaser.AUTO,
@@ -675,48 +678,3 @@ function startGame(teamName, crew) {
   game.registry.set('crew', crew);
   game.registry.set('mission', 1);
 }
-
-function readCrewForm(form) {
-  const errors = [];
-  const teamName = form.elements.teamName.value.trim();
-  if (!teamName) errors.push('Escribe el nombre del equipo');
-
-  const crew = [1, 2, 3].map((n) => {
-    const name = form.elements[`name${n}`].value.trim();
-    const role = form.elements[`role${n}`].value;
-    const ageRaw = form.elements[`age${n}`].value.trim();
-    const age = Number(ageRaw);
-    const hometown = form.elements[`town${n}`].value.trim();
-
-    if (!name) errors.push(`Tripulante ${n}: escribe el nombre`);
-    if (!ROLES.includes(role)) errors.push(`Tripulante ${n}: elige un rol`);
-    if (!ageRaw || !Number.isInteger(age) || age < 1 || age > 120) {
-      errors.push(`Tripulante ${n}: escribe una edad válida (1-120)`);
-    }
-    if (!hometown) errors.push(`Tripulante ${n}: escribe la ciudad de origen`);
-
-    return { name, role, age, hometown };
-  });
-
-  return { teamName, crew, errors };
-}
-
-function setupStartScreen() {
-  const form = document.getElementById('start-form');
-  const errorBox = document.getElementById('start-error');
-
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    if (game) return;
-
-    const { teamName, crew, errors } = readCrewForm(form);
-    if (errors.length > 0) {
-      errorBox.textContent = errors.join('. ') + '.';
-      return;
-    }
-    errorBox.textContent = '';
-    startGame(teamName, crew);
-  });
-}
-
-setupStartScreen();
